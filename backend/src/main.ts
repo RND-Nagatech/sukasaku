@@ -4,10 +4,27 @@ import { ConfigService } from '@nestjs/config';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import helmet from 'helmet';
 import * as cookieParser from 'cookie-parser';
+import { existsSync, readFileSync } from 'fs';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const httpsEnabled = process.env.HTTPS_ENABLED === 'true';
+  const httpsCertPath = process.env.HTTPS_CERT_PATH || '/home/nodeapp/cert/certificate.crt';
+  const httpsKeyPath = process.env.HTTPS_KEY_PATH || '/home/nodeapp/cert/private.key';
+
+  const canUseHttps = httpsEnabled && existsSync(httpsCertPath) && existsSync(httpsKeyPath);
+  const app = await NestFactory.create(AppModule, canUseHttps
+    ? {
+        httpsOptions: {
+          cert: readFileSync(httpsCertPath),
+          key: readFileSync(httpsKeyPath),
+          // Keep full chain support when CA bundle exists.
+          ca: process.env.HTTPS_CA_PATH && existsSync(process.env.HTTPS_CA_PATH)
+            ? readFileSync(process.env.HTTPS_CA_PATH)
+            : undefined,
+        },
+      }
+    : undefined);
   const config = app.get(ConfigService);
 
   app.use(helmet());
@@ -42,6 +59,10 @@ async function bootstrap() {
 
   const port = config.get<number>('PORT', 3000);
   await app.listen(port);
+
+  const protocol = canUseHttps ? 'https' : 'http';
+  const mode = canUseHttps ? 'HTTPS enabled' : 'HTTP fallback';
+  console.log(`[bootstrap] ${mode} - ${protocol}://0.0.0.0:${port}`);
 }
 
 bootstrap();
