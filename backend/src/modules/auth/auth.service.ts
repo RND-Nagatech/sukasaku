@@ -42,6 +42,14 @@ export class AuthService {
     return { accessToken, refreshToken, refreshTokenHash, refreshExpiresAt };
   }
 
+  async issueAccessToken(user: { sub: string; email: string }) {
+    const accessTtl = this.config.get<string>('JWT_ACCESS_TTL', '7d');
+    return this.jwtService.signAsync(
+      { sub: user.sub, email: user.email },
+      { secret: this.config.get<string>('JWT_ACCESS_SECRET', 'dev-access-secret'), expiresIn: accessTtl },
+    );
+  }
+
   async register(dto: RegisterDto) {
     const existing = await this.usersService.findByEmail(dto.email);
     if (existing) throw new BadRequestException('Email already registered');
